@@ -1,0 +1,143 @@
+/*-- scss:defaults --*/
+$body-bg: #0f172a;
+$body-color: #e5e7eb;
+$link-color: #38bdf8;
+$presentation-heading-color: #f8fafc;
+$presentation-heading-text-transform: none;
+$font-family-sans-serif: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+$font-family-monospace: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+$code-block-bg: #282d37;
+$code-block-border-color: transparent;
+
+/*-- scss:rules --*/
+:root {
+  --r-background-color: #0f172a;
+  --r-main-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --r-heading-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --r-heading-text-transform: none;
+  --r-main-color: #e5e7eb;
+  --r-heading-color: #f8fafc;
+  --accent: #38bdf8;
+  --accent-2: #fbbf24;
+  --muted: #94a3b8;
+  --danger: #fb7185;
+  --ok: #34d399;
+}
+
+.reveal { font-size: 32px; }
+.reveal .slides { text-align: center; }
+.reveal h1 { font-size: 2.25em; line-height: 1.02; }
+.reveal h2 { font-size: 1.55em; line-height: 1.08; }
+.reveal h3 { font-size: 1.05em; color: var(--accent); }
+.reveal p, .reveal li { line-height: 1.32; }
+.reveal small { color: var(--muted); }
+.reveal strong { color: #fff; }
+.reveal em { color: var(--accent-2); font-style: normal; }
+.reveal pre { width: 100%; font-size: 0.47em; box-shadow: none; border-radius: 18px; overflow: hidden; }
+.reveal pre code { max-height: 590px; padding: 1.2em; border-radius: 18px; }
+.reveal code { font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace; }
+.reveal section > h2:first-child { margin-bottom: .55em; }
+.reveal .controls { right: 8px; bottom: 8px; left: auto; top: auto; }
+
+.reveal .slide-number {
+  right: 8px !important;
+  bottom: 8px !important;
+}
+
+.reveal .slide.center:not(.title-slide) {
+  display: flex !important;
+  flex-direction: column;
+}
+
+.reveal .slide.center:not(.title-slide) > .kicker:first-of-type {
+  order: 1;
+}
+
+.reveal .slide.center:not(.title-slide) > h2:first-child {
+  order: 2;
+  margin-top: 0;
+}
+
+.reveal .slide.center:not(.title-slide) > :not(.kicker):not(h2):not(aside.notes) {
+  order: 3;
+}
+
+.reveal .slide.center:not(.title-slide) > aside.notes {
+  order: 4;
+}
+
+.subtitle { color: var(--muted); font-size: 0.9em; margin-top: 0.75em; }
+.byline { color: #cbd5e1; font-size: 0.55em; margin-top: 2.8em; }
+.kicker { color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-size: .52em; font-weight: 700; margin-bottom: 1.2em; }
+.quote { font-size: 1.35em; line-height: 1.22; color: #fff; }
+.quote-sm { font-size: 1.08em; line-height: 1.28; color: #fff; }
+.muted { color: var(--muted); }
+.accent { color: var(--accent); }
+.danger { color: var(--danger); }
+.ok { color: var(--ok); }
+.gold { color: var(--accent-2); }
+.left { text-align: left; }
+.center { text-align: center; }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; align-items: stretch; }
+.two-col-wide { display: grid; grid-template-columns: 1.15fr .85fr; gap: 1.2em; align-items: start; }
+.three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7em; align-items: stretch; }
+.card { background: rgba(15, 23, 42, 0.76); border: 1px solid rgba(148, 163, 184, .22); border-radius: 24px; padding: .8em .9em; }
+.card h3 { margin-top: 0; }
+.big-number { font-size: 2.8em; color: var(--accent-2); font-weight: 800; line-height: .9; }
+.ribbon { display: inline-block; padding: .25em .65em; border-radius: 999px; background: rgba(56,189,248,.14); color: #bae6fd; border: 1px solid rgba(56,189,248,.35); font-size: .55em; font-weight: 700; letter-spacing: .03em; }
+.impact-list { list-style: none; padding-left: 0; }
+.impact-list li { margin: .5em 0; padding-left: 1.35em; position: relative; }
+.impact-list li:before { content: "→"; position: absolute; left: 0; color: var(--accent); }
+.bad-good { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
+.bad { border-left: 5px solid var(--danger); }
+.good { border-left: 5px solid var(--ok); }
+.divider-line { height: 2px; background: linear-gradient(90deg, transparent, rgba(56,189,248,.8), transparent); margin: 1em 0; }
+.layer-stack { display: grid; gap: .45em; margin-top: .8em; }
+.layer { border: 1px solid rgba(148, 163, 184, .24); background: rgba(30, 41, 59, .75); border-radius: 18px; padding: .55em .8em; font-size: .78em; }
+.layer span, .layer strong { color: var(--accent); font-weight: 700; }
+.decision { font-size: .75em; }
+.decision strong { color: var(--accent-2); }
+.foot { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); font-size: .38em; color: var(--muted); }
+.compact li { margin: .25em 0; }
+.slide-note { font-size: .55em; color: var(--muted); margin-top: .7em; }
+.small-code pre { font-size: .41em; }
+.medium-code pre { font-size: .44em; }
+.wordmark { color: var(--muted); font-size: .42em; letter-spacing: .05em; text-transform: uppercase; }
+
+.reveal .kicker > p,
+.reveal .subtitle > p,
+.reveal .byline > p,
+.reveal .quote > p,
+.reveal .quote-sm > p,
+.reveal .slide-note > p,
+.reveal .big-number > p,
+.reveal .layer > p,
+.reveal .muted > p,
+.reveal .foot > p {
+  margin: 0;
+}
+
+.reveal .slide.title-slide > h2:empty {
+  display: none;
+}
+
+.reveal .slide.quote-slide > h2:first-child {
+  display: none;
+}
+
+.reveal .slide.title-slide h1 {
+  font-size: 2.25em;
+  line-height: 1.02;
+  margin: 0;
+}
+
+.reveal .slide.title-slide .byline {
+  margin-top: 20px;
+}
+
+/* Quarto sometimes wraps content in generated containers. Keep those wrappers visually neutral. */
+.reveal .quarto-title-block,
+.reveal .quarto-title-authors,
+.reveal .quarto-title-author,
+.reveal .quarto-title-affiliation { color: inherit; }

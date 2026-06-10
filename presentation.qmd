@@ -1,0 +1,694 @@
+---
+pagetitle: "Layered Architecture in Spring Boot"
+format:
+    revealjs:
+        theme: [black, styles.scss]
+        title-slide: false
+        center: true
+        slide-number: c/t
+        transition: slide
+        background-transition: fade
+        width: 1280
+        height: 720
+        margin: 0.06
+        code-line-numbers: true
+        highlight-style: atom-one-dark
+        controls: true
+        controls-layout: bottom-right
+        progress: true
+        hash: true
+        preview-links: auto
+        smaller: false
+        scrollable: false
+slide-level: 2
+execute:
+    echo: true
+    warning: false
+    error: false
+    freeze: auto
+---
+
+## {#layered-architecture-in-spring-boot .title-slide data-menu-title="Layered Architecture in Spring Boot" data-background-gradient="linear-gradient(135deg, #0f172a 0%, #111827 55%, #172554 100%)"}
+
+::: {.kicker}
+Engineering Standards Initiative
+:::
+
+<h1>Layered Architecture in Spring Boot</h1>
+
+::: {.subtitle}
+Designing code that is easier to change, read, and test
+:::
+
+::: {.byline}
+Lionel Rivas, Founder and Teacher of Software Design — Develop Better
+:::
+
+::: {.notes}
+Welcome the team. Set the tone: this is not a blame session. This is about building shared engineering language. The goal is to help ordinary changes become safer and less expensive.
+:::
+
+## The strongest shared finding
+
+::: {.kicker}
+Where this came from
+:::
+
+::: {.two-col}
+::: {.card .center}
+::: {.big-number}
+6/6
+:::
+
+repositories showed responsibility collapse in boundary adapters or core handlers
+:::
+
+::: {.card .left}
+<h3>Consequence</h3>
+
+Ordinary changes cross orchestration, mapping, validation, persistence, and integration concerns in the same classes.
+:::
+:::
+
+::: {.slide-note}
+Today we focus on the concept before we touch production refactoring.
+:::
+
+::: {.notes}
+Use the finding as the anchor. Be clear that the same pattern appeared in different forms across repositories. Do not focus on specific teams or individual code ownership. The goal is shared pattern recognition.
+:::
+
+## The central idea {.quote-slide}
+
+::: {.kicker}
+The central idea
+:::
+
+::: {.quote}
+Layered architecture is not about folders.
+:::
+
+::: {.divider-line}
+:::
+
+::: {.quote-sm}
+It is about keeping *reasons for change* from collapsing into the same class.
+:::
+
+::: {.notes}
+This is the thesis. Pause here. Many Spring Boot applications have controller, service, repository packages but still lack layered architecture in practice. Folder names are not enough.
+:::
+
+## Small changes should not require system-wide context
+
+::: {.kicker}
+Why it matters
+:::
+
+<ul class="impact-list">
+    <li>A business rule change should not require HTTP, DTO, database, vendor API, and retry knowledge.</li>
+    <li>A test for one rule should not need half the application mocked.</li>
+    <li>A reader should know where to look before understanding everything.</li>
+</ul>
+
+::: {.notes}
+Emphasize the economics of change. This is not aesthetics. This is about reducing the amount of code a developer must understand to make a correct local change.
+:::
+
+## Can you describe the class without saying "and"?
+
+::: {.kicker}
+A simple smell
+:::
+
+::: {.bad-good}
+::: {.card .bad .left}
+<h3>Warning sign</h3>
+
+This controller receives the request **and** validates rules **and** maps payloads **and** persists state **and** handles integration failures.
+:::
+
+::: {.card .good .left}
+<h3>Healthier shape</h3>
+
+This controller translates HTTP into an application request and delegates the use case.
+:::
+:::
+
+::: {.notes}
+This is intentionally simple and memorable. It is not a law, but it is a useful daily signal. If the class description needs several "ands," design pressure is building up.
+:::
+
+## Controller → Service → Repository is not enough
+
+::: {.kicker}
+The misleading comfort
+:::
+
+::: {.two-col-wide}
+::: {.layer-stack}
+::: {.layer}
+**Controller** -- HTTP concerns
+:::
+
+::: {.layer}
+**Service** -- use case orchestration
+:::
+
+::: {.layer}
+**Repository** -- persistence boundary
+:::
+:::
+
+::: {.card .left}
+<h3>The real question</h3>
+
+Does each layer make the right kind of decision, or did we only move code into familiar package names?
+:::
+:::
+
+::: {.notes}
+Reinforce that familiar packages are a start, not a guarantee. A service can be a god class. A controller can own workflows. A repository can leak persistence decisions upward.
+:::
+
+## Create a correspondence document
+
+::: {.kicker}
+One relatable scenario
+:::
+
+::: {.three-col}
+::: {.card .left}
+<h3>Input</h3>
+Member, document type, request metadata
+:::
+
+::: {.card .left}
+<h3>Work</h3>
+Eligibility, template selection, rendering, transaction state
+:::
+
+::: {.card .left}
+<h3>Output</h3>
+Transaction id, status event, response DTO
+:::
+:::
+
+::: {.slide-note}
+We will use one fictional example so the design lesson stays focused.
+:::
+
+::: {.notes}
+Keep the example fictional but close enough to feel familiar. This protects the session from becoming a code review of a real repository.
+:::
+
+## An overloaded boundary {.medium-code}
+
+::: {.kicker}
+Problem example
+:::
+
+```{.java code-line-numbers="1-7|9-20|22-35"}
+@RestController
+class DocumentController {
+
+    @PostMapping("/documents")
+    ResponseEntity<DocumentResponse> create(@RequestBody DocumentRequest request) {
+        if (request.memberId() == null || request.documentType() == null) {
+            throw new BadRequestException("Missing required fields");
+        }
+
+        Member member = memberRepository.findById(request.memberId())
+                .orElseThrow(() -> new MemberNotFoundException(request.memberId()));
+
+        if (!member.isActive() || member.hasSuppressedMail()) {
+            throw new MemberNotEligibleException(request.memberId());
+        }
+
+        Template template = templateRepository.findByType(request.documentType())
+                .orElseThrow(() -> new TemplateNotFoundException(request.documentType()));
+
+        VendorPayload payload = new VendorPayload();
+        payload.setMemberId(request.memberId());
+        payload.setTemplateCode(template.vendorCode());
+        payload.setCorrelationId(UUID.randomUUID().toString());
+
+        VendorResponse vendorResponse = documakerClient.render(payload);
+
+        DocumentTransaction transaction = new DocumentTransaction();
+        transaction.setMemberId(request.memberId());
+        transaction.setDocumentType(request.documentType());
+        transaction.setStatus("STARTED");
+        transactionRepository.save(transaction);
+
+        statusPublisher.publish(transaction.getId(), "STARTED");
+        return ResponseEntity.ok(new DocumentResponse(transaction.getId()));
+    }
+}
+```
+
+::: {.notes}
+Do not dwell on whether every detail is perfectly realistic. Ask what this controller owns: validation, member lookup, eligibility, template lookup, vendor payload construction, vendor call, transaction persistence, event publishing, response shaping.
+:::
+
+## One class now has many reasons to change
+
+::: {.kicker}
+What makes this expensive?
+:::
+
+::: {.three-col}
+::: {.card .bad .left}
+<h3>Transport</h3>
+HTTP request, response, status codes
+:::
+
+::: {.card .bad .left}
+<h3>Business</h3>
+Eligibility rules and document workflow
+:::
+
+::: {.card .bad .left}
+<h3>Integration</h3>
+Vendor payload, downstream behavior, status events
+:::
+:::
+
+::: {.slide-note}
+The problem is not that the code runs. The problem is how much unrelated knowledge is required to change it safely.
+:::
+
+::: {.notes}
+Make the distinction between working code and maintainable code. The risk often appears after the feature ships, when the next change arrives.
+:::
+
+## The test exposes the design cost {.small-code}
+
+::: {.kicker}
+Problem test
+:::
+
+```{.java code-line-numbers="1-7|9-18|20-29|31-36"}
+@WebMvcTest(DocumentController.class)
+class DocumentControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @MockBean MemberRepository memberRepository;
+    @MockBean TemplateRepository templateRepository;
+    @MockBean DocumakerClient documakerClient;
+    @MockBean DocumentTransactionRepository transactionRepository;
+    @MockBean StatusPublisher statusPublisher;
+
+    @Test
+    void createsDocument() throws Exception {
+        given(memberRepository.findById("12345"))
+                .willReturn(Optional.of(new Member("12345", true, false)));
+        given(templateRepository.findByType("WELCOME_LETTER"))
+                .willReturn(Optional.of(new Template("WELCOME_LETTER", "WL01")));
+        given(documakerClient.render(any(VendorPayload.class)))
+                .willReturn(new VendorResponse("ok"));
+
+        mockMvc.perform(post("/documents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "memberId": "12345", "documentType": "WELCOME_LETTER" }
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionId").exists());
+
+        then(transactionRepository).should().save(any(DocumentTransaction.class));
+        then(statusPublisher).should().publish(any(), eq("STARTED"));
+    }
+}
+```
+
+::: {.notes}
+Point out that this is supposedly a controller test, but it knows about repositories, templates, vendor clients, transactions, and events. The test setup is describing the responsibility collapse.
+:::
+
+## A useful test heuristic {.quote-slide}
+
+::: {.kicker}
+A useful test heuristic
+:::
+
+::: {.quote}
+When the test setup is larger than the behavior being tested, the design may be telling us something.
+:::
+
+::: {.notes}
+This is a key takeaway. Be careful not to imply all large test setup is bad. Sometimes integration tests need setup. But for focused unit or slice tests, excessive setup often signals missing seams.
+:::
+
+## Thin boundary, focused use case, explicit collaborators
+
+::: {.kicker}
+A better direction
+:::
+
+::: {.layer-stack}
+::: {.layer}
+**Controller / Listener** -- translate transport into an application request
+:::
+
+::: {.layer}
+**Use case service** -- orchestrate the business workflow
+:::
+
+::: {.layer}
+**Policies / Domain types** -- protect rules and invariants
+:::
+
+::: {.layer}
+**Repositories / Adapters** -- isolate persistence and external systems
+:::
+:::
+
+::: {.notes}
+This is the replacement mental model. It is deliberately small. Each layer has a job. Do not introduce too much theory. The goal is clearer placement of logic.
+:::
+
+## The controller becomes a boundary adapter {.medium-code}
+
+::: {.kicker}
+Better example
+:::
+
+```{.java code-line-numbers="1-7|9-16|18-19"}
+@RestController
+class DocumentController {
+
+    private final CreateDocumentUseCase createDocument;
+
+    DocumentController(CreateDocumentUseCase createDocument) {
+        this.createDocument = createDocument;
+    }
+
+    @PostMapping("/documents")
+    ResponseEntity<DocumentResponse> create(@RequestBody DocumentRequest request) {
+        CreateDocumentCommand command = DocumentRequestMapper.toCommand(request);
+        DocumentResult result = createDocument.create(command);
+
+        return ResponseEntity.ok(DocumentResponseMapper.from(result));
+    }
+}
+```
+
+::: {.notes}
+The controller still matters. It owns HTTP, request mapping, response mapping, and delegation. It does not own the business workflow. That is the point.
+:::
+
+## The use case owns the workflow {.medium-code}
+
+::: {.kicker}
+Better example
+:::
+
+```{.java code-line-numbers="1-9|11-17|19-27|29-30"}
+@Service
+class CreateDocumentUseCase {
+
+    private final MemberEligibilityPolicy eligibilityPolicy;
+    private final TemplateCatalog templateCatalog;
+    private final DocumentRenderer documentRenderer;
+    private final DocumentTransactionRepository transactions;
+    private final StatusPublisher statusPublisher;
+
+    DocumentResult create(CreateDocumentCommand command) {
+        eligibilityPolicy.requireEligible(command.memberId());
+
+        Template template = templateCatalog.findFor(command.documentType());
+        RenderedDocument document = documentRenderer.render(template, command);
+
+        DocumentTransaction transaction = DocumentTransaction.started(
+                command.memberId(),
+                command.documentType(),
+                document.documentId()
+        );
+
+        transactions.save(transaction);
+        statusPublisher.documentStarted(transaction.id());
+
+        return DocumentResult.from(transaction);
+    }
+}
+```
+
+::: {.notes}
+The service is not a dumping ground. It coordinates named collaborators. The names tell the reader what the workflow is. Mapping, rendering, persistence, and publishing each have a seam.
+:::
+
+## Typed inputs make invalid states harder to create {.medium-code}
+
+::: {.kicker}
+Better example
+:::
+
+```{.java code-line-numbers="1-5|7-15|17-22"}
+record CreateDocumentCommand(
+        MemberId memberId,
+        DocumentType documentType,
+        RequestId requestId
+) { }
+
+record MemberId(String value) {
+    MemberId {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("memberId is required");
+        }
+    }
+}
+
+enum DocumentType {
+    WELCOME_LETTER,
+    TERMINATION_NOTICE,
+    ID_CARD
+}
+```
+
+::: {.notes}
+This previews the next standard around typed commands and invariant enforcing value objects. Keep it light. The point is that the model can carry rules, not just data.
+:::
+
+## The controller test stays about HTTP {.medium-code}
+
+::: {.kicker}
+Better test
+:::
+
+```{.java code-line-numbers="1-7|9-15|17-24"}
+@WebMvcTest(DocumentController.class)
+class DocumentControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @MockBean CreateDocumentUseCase createDocument;
+
+    @Test
+    void createsDocumentFromHttpRequest() throws Exception {
+        UUID transactionId = UUID.randomUUID();
+
+        given(createDocument.create(any(CreateDocumentCommand.class)))
+                .willReturn(new DocumentResult(transactionId));
+
+        mockMvc.perform(post("/documents")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "memberId": "12345", "documentType": "WELCOME_LETTER" }
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionId").value(transactionId.toString()));
+    }
+}
+```
+
+::: {.notes}
+Compare this with the earlier test. The controller test no longer needs repositories, vendor clients, or status publishers. It tests the boundary behavior.
+:::
+
+## The use case test stays about workflow {.small-code}
+
+::: {.kicker}
+Better test
+:::
+
+```{.java code-line-numbers="1-10|12-20|22-29|31-34"}
+@ExtendWith(MockitoExtension.class)
+class CreateDocumentUseCaseTest {
+
+    @Mock MemberEligibilityPolicy eligibilityPolicy;
+    @Mock TemplateCatalog templateCatalog;
+    @Mock DocumentRenderer documentRenderer;
+    @Mock DocumentTransactionRepository transactions;
+    @Mock StatusPublisher statusPublisher;
+
+    @InjectMocks CreateDocumentUseCase useCase;
+
+    @Test
+    void createsDocumentWhenMemberIsEligible() {
+        CreateDocumentCommand command = new CreateDocumentCommand(
+                new MemberId("12345"),
+                DocumentType.WELCOME_LETTER,
+                new RequestId("req-001")
+        );
+
+        given(templateCatalog.findFor(DocumentType.WELCOME_LETTER)).willReturn(template);
+        given(documentRenderer.render(template, command)).willReturn(renderedDocument);
+
+        DocumentResult result = useCase.create(command);
+
+        assertThat(result.transactionId()).isNotNull();
+        then(eligibilityPolicy).should().requireEligible(command.memberId());
+        then(transactions).should().save(any(DocumentTransaction.class));
+        then(statusPublisher).should().documentStarted(any());
+    }
+}
+```
+
+::: {.notes}
+This test is still allowed to mock collaborators because the use case coordinates collaborators. The important improvement is that the mocks are aligned with the use case, not leaked from every technical concern in the application.
+:::
+
+## Business rules can be tested without Spring {.medium-code}
+
+::: {.kicker}
+Better test
+:::
+
+```{.java code-line-numbers="1-10|12-17|19-25"}
+class MemberEligibilityPolicyTest {
+
+    private final MemberEligibilityPolicy policy = new MemberEligibilityPolicy();
+
+    @Test
+    void rejectsInactiveMember() {
+        Member member = new Member(new MemberId("12345"), MemberStatus.INACTIVE);
+
+        assertThatThrownBy(() -> policy.requireEligible(member))
+                .isInstanceOf(MemberNotEligibleException.class);
+    }
+
+    @Test
+    void allowsActiveMember() {
+        Member member = new Member(new MemberId("12345"), MemberStatus.ACTIVE);
+
+        assertThatNoException().isThrownBy(() -> policy.requireEligible(member));
+    }
+}
+```
+
+::: {.notes}
+This is one of the biggest benefits. Not every test needs Spring. Many rule tests should be fast, focused, and isolated. This is what good seams make possible.
+:::
+
+## Where should this logic live?
+
+::: {.kicker}
+Daily decision model
+:::
+
+::: {.two-col}
+::: {.card .left .decision}
+**Transport?** Controller, listener, adapter
+
+**Workflow?** Application service or use case
+
+**Rule or invariant?** Domain type or policy
+:::
+
+::: {.card .left .decision}
+**Persistence?** Repository boundary
+
+**External system?** Integration adapter
+
+**Shape translation?** Mapper or assembler
+:::
+:::
+
+::: {.notes}
+This is the practical model. The team should be able to use this in daily development and PR reviews immediately.
+:::
+
+## Questions that catch responsibility collapse early
+
+::: {.kicker}
+PR review checklist
+:::
+
+<ul class="impact-list compact">
+    <li>Can I explain this class without listing unrelated responsibilities?</li>
+    <li>Does a controller or listener contain business workflow decisions?</li>
+    <li>Does a service hide mapping, persistence, integration, and rules in one long method?</li>
+    <li>Can the business rule be tested without HTTP, messaging, or Spring?</li>
+    <li>Would one change require updating many unrelated tests?</li>
+</ul>
+
+::: {.notes}
+This slide turns the learning into review behavior. The questions are not meant to block every PR. They are meant to trigger design conversation before the code hardens.
+:::
+
+## Refactoring does not have to be dramatic
+
+::: {.kicker}
+How we improve safely
+:::
+
+::: {.layer-stack}
+::: {.layer}
+**1.** Name the responsibility that is collapsing
+:::
+
+::: {.layer}
+**2.** Extract one collaborator with a clear purpose
+:::
+
+::: {.layer}
+**3.** Add a focused test at the new seam
+:::
+
+::: {.layer}
+**4.** Repeat when the next change touches the same area
+:::
+:::
+
+::: {.notes}
+Emphasize incremental refactoring. The team does not need to stop feature work and redesign everything. We improve seams as we touch the code.
+:::
+
+## First engineering standard
+
+::: {.kicker}
+What comes next
+:::
+
+::: {.quote-sm}
+Thin boundary adapters and single-purpose core handlers
+:::
+
+::: {.divider-line}
+:::
+
+::: {.muted}
+The standard will give us code review criteria, examples, tests, and refactoring guidance.
+:::
+
+::: {.notes}
+Connect the learning session to the standards initiative. This presentation is the conceptual foundation. The standard is the operational guidance.
+:::
+
+## Takeaway {.quote-slide data-background-gradient="linear-gradient(135deg, #0f172a 0%, #111827 55%, #172554 100%)"}
+
+::: {.kicker}
+Takeaway
+:::
+
+::: {.quote}
+Good layers reduce how much you must understand before you can make a safe change.
+:::
+
+::: {.subtitle}
+That is why this matters.
+:::
+
+::: {.notes}
+Close by returning to the why. The goal is safer change, clearer reading, and more focused tests. Invite the team to apply the decision model to one upcoming change.
+:::

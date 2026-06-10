@@ -1,0 +1,32 @@
+project:
+  type: default
+  output-dir: docs
+
+format:
+  revealjs:
+    theme: [black, styles.scss]
+    title-slide: false
+    center: true
+    slide-number: c/t
+    transition: slide
+    background-transition: fade
+    width: 1280
+    height: 720
+    margin: 0.06
+    code-line-numbers: true
+    highlight-style: monokai
+    controls: true
+    controls-layout: bottom-right
+    progress: true
+    hash: true
+    preview-links: auto
+    smaller: false
+    scrollable: false
+
+slide-level: 2
+
+execute:
+  echo: true
+  warning: false
+  error: false
+  freeze: auto

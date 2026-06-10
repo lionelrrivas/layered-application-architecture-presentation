@@ -1,0 +1,6 @@
+/.quarto/
+/docs/*_files/
+/.freeze/
+.DS_Store
+
+**/*.quarto_ipynb
